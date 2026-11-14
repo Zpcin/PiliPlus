@@ -65,7 +65,8 @@ jobs:
   # ===========================================================================
   sync-upstream:
     name: Sync Upstream
-    runs-on: windows-11-arm
+    # 该作业只做 Git 同步，不需要占用 Windows ARM runner。
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
@@ -391,7 +392,7 @@ jobs:
     name: Build Summary
     needs: [sync-upstream, build]
     if: always()
-    runs-on: windows-11-arm
+    runs-on: ubuntu-latest
     steps:
       - name: Summary
         shell: pwsh
