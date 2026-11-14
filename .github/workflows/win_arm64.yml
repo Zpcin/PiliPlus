@@ -50,6 +50,10 @@ on:
       - 'pubspec.yaml'
       - '.github/workflows/win_arm64.yml'
 
+concurrency:
+  group: win-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # 原生 ARM64 runner 上 flutter build windows 会自动选择 windows-arm64 目标；
   # 显式设置作为双保险（push 到本分支时也可在 x64 机器上交叉触发）。
@@ -118,7 +122,12 @@ jobs:
             exit 0
           }
 
-          if ($head -eq $upstream) {
+          # fork 同步上游后 HEAD 是 merge commit，通常永远不等于 upstream SHA。
+          # 正确判断是检查 upstream/main 是否已经包含在 HEAD 的祖先链中。
+          git merge-base --is-ancestor $upstream $head 2>$null
+          $upstreamAlreadyMerged = $LASTEXITCODE -eq 0
+
+          if ($upstreamAlreadyMerged) {
             Write-Host "No new upstream commits."
             # schedule 事件且无新提交时跳过；push/dispatch 继续构建
             if ('${{ github.event_name }}' -eq 'schedule') {
@@ -303,16 +312,20 @@ jobs:
         shell: pwsh
         run: |
           if (-not $env:version) { throw "version env not set by build.ps1" }
-          $zipName = "PiliPlus_windows_${env:version}_arm64_portable.zip"
+          $tagVersion = $env:version -replace '\+.*$', ''
+          # 同一版本固定资产名，配合 overwrite_files 覆盖更新，避免每次
+          # 上游同步都新增一个约 74 MB 的 Release 附件。
+          $zipName = "PiliPlus_windows_${tagVersion}_arm64_portable.zip"
           Compress-Archive -Path "build/windows/arm64/runner/Release/*" `
             -DestinationPath $zipName -CompressionLevel Optimal
           Get-Item $zipName | ForEach-Object { Write-Host ("Created {0} ({1} MB)" -f $_.Name, [math]::Round($_.Length/1MB,2)) }
-          $tagVersion = $env:version -replace '\+.*$', ''
           echo "ZIP_NAME=$zipName" >> $env:GITHUB_ENV
           echo "TAG_VERSION=$tagVersion" >> $env:GITHUB_ENV
 
       - name: Upload build artifacts
-        if: always()
+        # 定时/推送构建已有 Release 附件，不再重复保存 Actions artifact。
+        # 仅 PR、手动构建或失败诊断时临时上传，并只保留 1 天。
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || failure())
         uses: actions/upload-artifact@v4
         with:
           name: Windows-ARM64-Release
@@ -320,7 +333,8 @@ jobs:
             PiliPlus_windows_*.zip
             build_log.txt
             analyze_result.txt
-          retention-days: 30
+          if-no-files-found: ignore
+          retention-days: 1
 
       # --------------------------------------------------------------------
       # 发布 Release（schedule / push / 手动触发才发布；PR 不发布）
@@ -330,6 +344,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || format('v{0}-arm64', env.TAG_VERSION) }}
+          overwrite_files: true
           # 显式指定 tag 打在实际构建的提交上（默认会落在默认分支当时 HEAD）
           target_commitish: ${{ needs.sync-upstream.outputs.head_sha }}
           name: PiliPlus ${{ env.TAG_VERSION }} (Windows ARM64)

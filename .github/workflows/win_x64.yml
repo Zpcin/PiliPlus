@@ -76,6 +76,7 @@ jobs:
           archive: false
           name: Windows-file-x64-release
           path: PiliPlus_windows_*.zip
+          retention-days: 1
 
       - name: Upload windows setup release
         uses: actions/upload-artifact@v7
@@ -83,3 +84,4 @@ jobs:
           archive: false
           name: Windows-setup-x64-release
           path: PiliPlus-Win-Setup/PiliPlus_windows_*.exe
+          retention-days: 1

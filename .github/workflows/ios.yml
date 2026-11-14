@@ -57,3 +57,4 @@ jobs:
           archive: false
           name: iOS-release
           path: PiliPlus_ios_*.ipa
+          retention-days: 1

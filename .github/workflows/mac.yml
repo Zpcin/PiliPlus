@@ -61,3 +61,4 @@ jobs:
           archive: false
           name: macOS-release
           path: PiliPlus_macos_*.dmg
+          retention-days: 1
